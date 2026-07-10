@@ -192,6 +192,9 @@ class ReportResponse(BaseModel):
     """Response model for report retrieval."""
     report: ReviewReport = Field(..., description="Review report data")
     metadata: ReportMetadata = Field(..., description="Report metadata")
+    github_comment: Optional[str] = Field(default=None, description="GitHub comment formatted in Markdown")
+    slack_blocks: Optional[Dict[str, Any]] = Field(default=None, description="Slack message formatted in Block Kit JSON")
+    html_email: Optional[str] = Field(default=None, description="HTML formatted email")
 
 
 class ErrorResponse(BaseModel):

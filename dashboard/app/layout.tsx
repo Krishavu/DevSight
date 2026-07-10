@@ -1,4 +1,13 @@
 import type { Metadata } from 'next'
+import { Outfit } from 'next/font/google'
+import './globals.css'
+import { Providers } from '@/components/Providers'
+
+const outfit = Outfit({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-outfit',
+})
 
 export const metadata: Metadata = {
   title: 'DevSight Dashboard',
@@ -11,8 +20,12 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className={`${outfit.variable}`}>
+      <body className="font-sans antialiased">
+        <Providers>
+          {children}
+        </Providers>
+      </body>
     </html>
   )
 }

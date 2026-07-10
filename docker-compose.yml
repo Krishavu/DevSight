@@ -112,6 +112,7 @@ services:
       - "3000:3000"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - API_URL=http://ai_engine:8000
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
       - NEXTAUTH_URL=http://localhost:3000
       - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}

@@ -1,0 +1,251 @@
+{
+  "name": "GitHub Webhook PR Receiver",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "github-webhook",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst headers = $input.item.json.headers;\nconst body = $input.item.json.body;\nconst secret = process.env.GITHUB_WEBHOOK_SECRET || 'secret';\n\nconst signatureHeader = headers['x-hub-signature-256'] || headers['X-Hub-Signature-256'] || '';\nconst rawBody = typeof body === 'object' ? JSON.stringify(body) : body;\n\nconst hmac = crypto.createHmac('sha256', secret);\nhmac.update(rawBody);\nconst expectedSignature = 'sha256=' + hmac.digest('hex');\n\nif (signatureHeader !== expectedSignature) {\n    throw new Error('Invalid signature');\n}\n\nconst prUrl = body.pull_request?.html_url;\nconst repository = body.repository?.full_name;\nconst commitSha = body.pull_request?.head?.sha;\n\nif (!prUrl || !repository || !commitSha) {\n    throw new Error('Missing required webhook payload fields');\n}\n\nreturn {\n    json: {\n        pr_url: prUrl,\n        repository: repository,\n        commit_sha: commitSha\n    }\n};"
+      },
+      "id": "2",
+      "name": "Verify Signature & Extract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ai_engine:8000/api/analyze-pr",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"pr_url\": \"{{ $json.pr_url }}\",\n  \"async_mode\": true\n}",
+        "options": {}
+      },
+      "id": "3",
+      "name": "Trigger AI Engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "4",
+      "name": "Wait 2 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://ai_engine:8000/api/job-status/{{ $('Trigger AI Engine').item.json.job_id }}",
+        "options": {}
+      },
+      "id": "5",
+      "name": "Get Job Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        820,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "value2": "completed"
+            }
+          ]
+        }
+      },
+      "id": "6",
+      "name": "Check If Completed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "value2": "failed"
+            }
+          ]
+        }
+      },
+      "id": "7",
+      "name": "Check If Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/report-delivery",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"report_id\": \"{{ $json.report_id }}\",\n  \"pr_url\": \"{{ $('Verify Signature & Extract').item.json.pr_url }}\"\n}",
+        "options": {}
+      },
+      "id": "8",
+      "name": "Trigger Report Delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1180,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "Job failed to process"
+      },
+      "id": "9",
+      "name": "Stop on Failure",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        450
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Verify Signature & Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Signature & Extract": {
+      "main": [
+        [
+          {
+            "node": "Trigger AI Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger AI Engine": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Get Job Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Job Status": {
+      "main": [
+        [
+          {
+            "node": "Check If Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Completed": {
+      "main": [
+        [
+          {
+            "node": "Trigger Report Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check If Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Failed": {
+      "main": [
+        [
+          {
+            "node": "Stop on Failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 2 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionTimeout": 120
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}

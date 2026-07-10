@@ -1,7 +1,8 @@
 """Configuration management with environment variables and credential encryption."""
 
 import os
-from typing import Optional
+from datetime import datetime
+from typing import Any, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from cryptography.fernet import Fernet
 
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
     rate_limit_requests: int = 60
     rate_limit_window: int = 60
     
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     
     def validate_required_credentials(self) -> bool:
         """Validate that all required credentials are present."""
@@ -72,6 +73,37 @@ class SecureConfig:
     def decrypt_credential(self, encrypted_credential: str) -> str:
         """Decrypt an encrypted credential string."""
         return self.cipher.decrypt(encrypted_credential.encode()).decode()
+
+    def store_credential(
+        self,
+        credential_name: str,
+        credential_value: str,
+        collection: Any,
+    ) -> bool:
+        """Encrypt and store a credential in a MongoDB collection.
+
+        Args:
+            credential_name: Stable name for the credential, e.g. "github_token".
+            credential_value: Plaintext credential to encrypt before storage.
+            collection: MongoDB collection or compatible test double.
+
+        Returns:
+            bool: True when MongoDB acknowledges the upsert.
+        """
+        encrypted_value = self.encrypt_credential(credential_value)
+        result = collection.update_one(
+            {"credential_name": credential_name},
+            {
+                "$set": {
+                    "credential_name": credential_name,
+                    "encrypted_value": encrypted_value,
+                    "updated_at": datetime.utcnow(),
+                }
+            },
+            upsert=True,
+        )
+
+        return bool(getattr(result, "acknowledged", True))
 
 
 # Global settings instance

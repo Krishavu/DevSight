@@ -343,7 +343,9 @@ class JobQueue:
                     return obj.isoformat()
                 raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
             
-            report_json = json.dumps(report_data, default=convert_datetime)
+            report_data_copy = dict(report_data)
+            report_data_copy.pop("_id", None)
+            report_json = json.dumps(report_data_copy, default=convert_datetime)
             
             # Cache with 1 hour TTL (3600 seconds)
             self.redis_client.setex(cache_key, 3600, report_json)

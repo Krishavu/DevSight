@@ -33,30 +33,20 @@ class DataStore:
     def _create_indexes(self) -> None:
         """Create MongoDB indexes for optimal query performance."""
         try:
-            # Compound index for repository and timestamp queries
-            self.reports.create_index(
-                [("repository", ASCENDING), ("timestamp", DESCENDING)],
-                name="repository_timestamp_idx"
-            )
+            from pymongo.errors import OperationFailure
             
-            # Unique index for report_id
-            self.reports.create_index(
-                "report_id",
-                unique=True,
-                name="report_id_unique_idx"
-            )
-            
-            # Index for PR URL lookups
-            self.reports.create_index(
-                "pr_url",
-                name="pr_url_idx"
-            )
-            
-            # Index for timestamp-based queries
-            self.reports.create_index(
-                [("timestamp", DESCENDING)],
-                name="timestamp_idx"
-            )
+            indexes_to_create = [
+                (self.reports, [("repository", ASCENDING), ("timestamp", DESCENDING)], "repository_timestamp_idx", False),
+                (self.reports, "report_id", "report_id_idx", True),
+                (self.reports, "pr_url", "pr_url_idx", False),
+                (self.reports, [("timestamp", DESCENDING)], "timestamp_idx", False)
+            ]
+
+            for collection, keys, name, unique in indexes_to_create:
+                try:
+                    collection.create_index(keys, name=name, unique=unique)
+                except OperationFailure as e:
+                    logger.warning(f"Could not create index {name}: {e}")
             
             logger.info("MongoDB indexes created successfully")
         except Exception as e:
@@ -84,9 +74,14 @@ class DataStore:
             else:
                 report_id = report_data["report_id"]
             
-            # Add timestamp if not present
+            # Ensure timestamp is a datetime object
             if "timestamp" not in report_data:
                 report_data["timestamp"] = datetime.utcnow()
+            elif isinstance(report_data["timestamp"], str):
+                try:
+                    report_data["timestamp"] = datetime.fromisoformat(report_data["timestamp"].replace("Z", "+00:00"))
+                except ValueError:
+                    report_data["timestamp"] = datetime.utcnow()
             
             # Add indexed_at timestamp
             report_data["indexed_at"] = datetime.utcnow()

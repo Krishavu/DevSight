@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 from datetime import datetime
 from typing import Dict, Any
 
@@ -15,36 +16,11 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 
 from ai_engine.config import settings
 from ai_engine.api.routes import router, validation_exception_handler, general_exception_handler
+from ai_engine.utils import get_logger
+from ai_engine.utils.logger import StructuredJSONFormatter as JSONFormatter
 
-
-# Configure structured JSON logging
-class JSONFormatter(logging.Formatter):
-    """Custom formatter for structured JSON logs."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        """Format log record as JSON."""
-        log_data = {
-            "timestamp": datetime.utcnow().isoformat(),
-            "level": record.levelname,
-            "component": record.name,
-            "message": record.getMessage(),
-        }
-
-        if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
-
-        if hasattr(record, "request_id"):
-            log_data["request_id"] = record.request_id
-
-        return json.dumps(log_data)
-
-
-# Setup logging
-handler = logging.StreamHandler()
-handler.setFormatter(JSONFormatter())
-logger = logging.getLogger("devsight")
-logger.addHandler(handler)
-logger.setLevel(logging.INFO)
+# Configure structured JSON logging (Req 13.1, 13.8)
+logger = get_logger("devsight")
 
 
 # Initialize FastAPI app
@@ -102,6 +78,12 @@ async def startup_event():
         app.state.redis_client = redis_client
 
         logger.info("Database clients initialized")
+
+        # Start background worker thread
+        from ai_engine.worker import process_queue
+        worker_thread = threading.Thread(target=process_queue, daemon=True)
+        worker_thread.start()
+        logger.info("Background worker thread started")
     except ValueError as e:
         logger.error(f"Configuration error: {e}")
         raise
@@ -136,17 +118,18 @@ async def log_requests(request: Request, call_next):
     end_time = datetime.utcnow()
     response_time_ms = (end_time - start_time).total_seconds() * 1000
 
-    # Log request details
+    # Log request details (Req 13.2)
     log_data = {
-        "timestamp": start_time.isoformat(),
-        "component": "api",
         "method": request.method,
         "endpoint": request.url.path,
         "status_code": response.status_code,
         "response_time_ms": round(response_time_ms, 2),
         "client_host": request.client.host if request.client else "unknown"
     }
-    logger.info(json.dumps(log_data))
+    logger.info(
+        f"{request.method} {request.url.path} returned {response.status_code} in {log_data['response_time_ms']}ms",
+        extra={"extra_fields": log_data}
+    )
 
     return response
 
