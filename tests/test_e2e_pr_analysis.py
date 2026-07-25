@@ -49,6 +49,7 @@ class FakeRedis:
         if name in self.sets:
             for v in values: self.sets[name].discard(v)
             
+    def smembers(self, name): return self.sets.get(name, set())
     def scard(self, name): return len(self.sets.get(name, set()))
     def close(self): pass
 
@@ -91,7 +92,8 @@ def mock_db_clients():
          patch("ai_engine.main.Redis", return_value=fake_redis), \
          patch("pymongo.MongoClient", return_value=fake_mongo), \
          patch("ai_engine.main.MongoClient", return_value=fake_mongo), \
-         patch("ai_engine.services.storage.MongoClient", return_value=fake_mongo):
+         patch("ai_engine.services.storage.MongoClient", return_value=fake_mongo), \
+         patch("ai_engine.main.threading.Thread"):
         yield
 
 @pytest.fixture

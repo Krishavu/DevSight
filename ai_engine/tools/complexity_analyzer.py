@@ -41,21 +41,17 @@ class ComplexityAnalyzer(BaseTool):
         "using AST parsing and language-aware heuristics."
     )
 
-    _language_map: Dict[str, str] = _private_attr(
-        default={
-            ".py": "python",
-            ".js": "javascript",
-            ".jsx": "javascript",
-            ".ts": "typescript",
-            ".tsx": "typescript",
-            ".java": "java",
-            ".go": "go",
-            ".rb": "ruby",
-        }
-    )
-    _supported_languages: set[str] = _private_attr(
-        default={"python", "javascript", "typescript", "java", "go", "ruby"}
-    )
+    _language_map: Dict[str, str] = {
+        ".py": "python",
+        ".js": "javascript",
+        ".jsx": "javascript",
+        ".ts": "typescript",
+        ".tsx": "typescript",
+        ".java": "java",
+        ".go": "go",
+        ".rb": "ruby",
+    }
+    _supported_languages: set[str] = {"python", "javascript", "typescript", "java", "go", "ruby"}
 
     def _run(self, code: str, filename: str = "unknown.py") -> List[Dict[str, Any]]:
         """Run complexity analysis for the detected language."""

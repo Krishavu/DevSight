@@ -119,6 +119,8 @@ class GitHubTool(BaseTool):
         for item in code_files[:10]:
             filename = item["path"]
             content = self._fetch_file_content(owner, repo, filename, default_branch)
+            if len(content) > 2000:
+                content = content[:2000] + "\n...[CONTENT TRUNCATED FOR TOKEN LIMIT]"
             changed_files.append({
                 "filename": filename,
                 "status": "added",
@@ -159,25 +161,25 @@ class GitHubTool(BaseTool):
 
         # 1. Fetch raw data
         metadata = self._request_json("GET", pr_api_url)
-        diff = self._request_text(
-            "GET",
-            pr_api_url,
-            headers={"Accept": "application/vnd.github.v3.diff"},
-        )
         changed_files = self._fetch_modified_files(owner, repo, pr_number, metadata)
 
+        # Build an optimized diff from patches
+        optimized_diff = ""
+        for cf in changed_files:
+            if cf.get("patch"):
+                optimized_diff += f"\n--- a/{cf['filename']}\n+++ b/{cf['filename']}\n{cf['patch']}\n"
+        
+        # Safe truncation for the entire diff
+        if len(optimized_diff) > 12000:
+            optimized_diff = optimized_diff[:12000] + "\n...[DIFF TRUNCATED FOR TOKEN LIMIT]"
+
         # 2. TOKEN OPTIMIZATION HACK
-        # Strip out the massive 5000+ token JSON bloat and only keep the basics
         clean_metadata = {
             "title": metadata.get("title"),
-            "body": metadata.get("body"),
+            "body": metadata.get("body")[:1000] if metadata.get("body") else None,
             "user": metadata.get("user", {}).get("login"),
             "state": metadata.get("state")
         }
-
-        # Truncate the diff if it is too long (caps it at ~1000 tokens)
-        if len(diff) > 4000:
-            diff = diff[:4000] + "\n...[TRUNCATED FOR TOKEN LIMIT]"
 
         return {
             "owner": owner,
@@ -185,8 +187,8 @@ class GitHubTool(BaseTool):
             "repository": f"{owner}/{repo}",
             "pr_number": pr_number,
             "pr_url": pr_url,
-            "metadata": clean_metadata,  # Pass the cleaned metadata
-            "diff": diff,                # Pass the truncated diff
+            "metadata": clean_metadata,
+            "diff": optimized_diff,
             "modified_files": changed_files,
         }
 
@@ -212,9 +214,21 @@ class GitHubTool(BaseTool):
 
         head_sha = metadata.get("head", {}).get("sha")
         modified_files = []
+        
+        ignore_files = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "Gemfile.lock", "poetry.lock"}
+        ignore_exts = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".pdf", ".map", ".min.js", ".min.css"}
+
         for file_info in files_payload[: self._max_files]:
             filename = file_info.get("filename", "")
-            content = self._fetch_file_content(owner, repo, filename, head_sha)
+            
+            # Filter out lockfiles and binaries
+            if filename.split("/")[-1] in ignore_files or any(filename.endswith(ext) for ext in ignore_exts):
+                continue
+
+            patch = file_info.get("patch", "")
+            if len(patch) > 4000:
+                patch = patch[:4000] + "\n...[PATCH TRUNCATED]"
+
             modified_files.append(
                 {
                     "filename": filename,
@@ -222,9 +236,9 @@ class GitHubTool(BaseTool):
                     "additions": file_info.get("additions", 0),
                     "deletions": file_info.get("deletions", 0),
                     "changes": file_info.get("changes", 0),
-                    "patch": file_info.get("patch", ""),
+                    "patch": patch,
                     "raw_url": file_info.get("raw_url"),
-                    "content": content,
+                    "content": "", # Omit full file content to prevent token explosion
                 }
             )
 

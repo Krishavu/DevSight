@@ -10,7 +10,7 @@ load_dotenv()
 
 print("--- Booting Agent in DEBUG Mode ---")
 agent = CodeReviewAgent()
-test_pr = "https://github.com/tiangolo/fastapi/pull/1"
+test_pr = "https://github.com/Krishavu/Backend-Banking-ledger-system/pull/2"
 
 try:
     print(f"\n🧠 Agent is analyzing PR: {test_pr}")

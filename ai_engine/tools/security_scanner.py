@@ -19,21 +19,19 @@ class SecurityScanner(BaseTool):
         "lightweight language heuristics."
     )
 
-    _language_map: Dict[str, str] = _private_attr(
-        default={
-            ".py": "python",
-            ".js": "javascript",
-            ".jsx": "javascript",
-            ".ts": "typescript",
-            ".tsx": "typescript",
-            ".java": "java",
-            ".xml": "xml",
-            ".json": "json",
-            ".yml": "yaml",
-            ".yaml": "yaml",
-            ".properties": "properties",
-        }
-    )
+    _language_map: Dict[str, str] = {
+        ".py": "python",
+        ".js": "javascript",
+        ".jsx": "javascript",
+        ".ts": "typescript",
+        ".tsx": "typescript",
+        ".java": "java",
+        ".xml": "xml",
+        ".json": "json",
+        ".yml": "yaml",
+        ".yaml": "yaml",
+        ".properties": "properties",
+    }
 
     def _run(self, code: str, filename: str = "unknown.py") -> List[Dict[str, Any]]:
         """Run all security checks against a source file."""

@@ -13,7 +13,7 @@ import uuid
 import langchain.agents
 from langchain_core.prompts import PromptTemplate
 from langchain_groq import ChatGroq
-from groq import RateLimitError
+from groq import RateLimitError, APIStatusError
 
 from ai_engine.agent.prompts import REACT_AGENT_PROMPT
 from ai_engine.tools import (
@@ -265,6 +265,9 @@ class CodeReviewAgent:
             model_name="llama-3.1-8b-instant",
             groq_api_key=self.groq_api_key,
             temperature=0.1,
+        ).with_retry(
+            retry_if_exception_type=(RateLimitError, APIStatusError),
+            stop_after_attempt=3,
         )
 
         self.tools = self._initialize_tools()
@@ -320,7 +323,7 @@ class CodeReviewAgent:
             agent=self.agent,
             tools=self.tools,
             max_iterations=10,
-            max_execution_time=30.0,
+            max_execution_time=180.0,
             handle_parsing_errors=True,
         )
 
@@ -328,14 +331,19 @@ class CodeReviewAgent:
         result_payload = self._execute_with_retry(executor, input_data)
         output_text = result_payload.get("output", "")
 
-        return self._parse_agent_output(output_text)
+        return self._parse_agent_output(output_text, allow_fallback=False)
 
-    def _parse_agent_output(self, output: str) -> Dict[str, Any]:
+    def _parse_agent_output(self, output: str, allow_fallback: bool = True) -> Dict[str, Any]:
         """Extract structured findings from LLM raw text response."""
+        def _enrich_report(report: Dict[str, Any]) -> Dict[str, Any]:
+            report["report_id"] = str(uuid.uuid4())
+            report["timestamp"] = datetime.utcnow().isoformat() + "Z"
+            return report
+
         try:
             parsed = json.loads(output.strip())
             if isinstance(parsed, dict):
-                return parsed
+                return _enrich_report(parsed)
         except json.JSONDecodeError:
             pass
 
@@ -344,24 +352,8 @@ class CodeReviewAgent:
             if match:
                 parsed = json.loads(match.group(1).strip())
                 if isinstance(parsed, dict):
-                    return parsed
+                    return _enrich_report(parsed)
         except Exception:
             pass
 
-        return {
-            "report_id": str(uuid.uuid4()),
-            "timestamp": datetime.utcnow().isoformat() + "Z",
-            "summary": {
-                "overall_score": 100,
-                "total_findings": 0,
-                "critical_count": 0,
-                "high_count": 0,
-                "medium_count": 0,
-                "low_count": 0,
-            },
-            "security_findings": [],
-            "complexity_findings": [],
-            "bug_patterns": [],
-            "cve_matches": [],
-            "recommendations": [],
-        }
+        raise ValueError(f"Failed to parse structured JSON report from agent output. Raw output: {output}")

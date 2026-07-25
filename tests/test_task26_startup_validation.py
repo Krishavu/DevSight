@@ -192,7 +192,7 @@ class TestStartupEvent:
             with pytest.raises(ValueError, match="Missing required credentials"):
                 s.validate_required_credentials()
 
-        asyncio.get_event_loop().run_until_complete(_run())
+        asyncio.run(_run())
 
 
 # ===========================================================================

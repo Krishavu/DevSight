@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import time
+import requests
 from datetime import datetime
 from typing import Optional
 
@@ -70,7 +71,7 @@ class BackgroundWorker:
                     try:
                         started_at = datetime.fromisoformat(started_at_str)
                         elapsed = (now - started_at).total_seconds()
-                        if elapsed > 30.0:
+                        if elapsed > 200.0:
                             logger.warning(
                                 "Job %s timed out after %s seconds. Re-queuing.",
                                 job_id,
@@ -81,6 +82,20 @@ class BackgroundWorker:
                         pass
         except Exception as e:
             logger.error("Error processing active job timeouts: %s", e)
+
+    def _send_slack_notification(self, report_data: dict) -> None:
+        """Send a notification to Slack using Block Kit if a webhook is configured."""
+        webhook_url = settings.slack_webhook_url
+        if not webhook_url:
+            return
+
+        try:
+            slack_payload = self.report_generator.format_slack_blocks(report_data)
+            response = requests.post(webhook_url, json=slack_payload, timeout=10.0)
+            response.raise_for_status()
+            logger.info("Successfully sent Slack notification for report %s", report_data.get("report_id"))
+        except Exception as e:
+            logger.error("Failed to send Slack notification: %s", e)
 
     def process_one_job(self) -> bool:
         """Dequeue and process a single job from the queue if under concurrency limits.
@@ -169,6 +184,9 @@ class BackgroundWorker:
             # Mark job completed
             self.job_queue.mark_job_completed(job_id, report_id)
             logger.info("Successfully completed job %s (Report ID: %s)", job_id, report_id)
+
+            # Send Slack notification for successful completion
+            self._send_slack_notification(report_data)
 
         except Exception as e:
             logger.error("Failed to process job %s: %s", job_id, e, exc_info=True)
